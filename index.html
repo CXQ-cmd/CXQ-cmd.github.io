@@ -8,6 +8,30 @@
 <meta name="description" content="2026 → 2027，第一次陪你跨年。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080c22'/%3E%3Cpath d='M32 9l6.6 14.7L54 25.4 41.6 36.1 45 52 32 43.7 19 52l3.4-15.9L10 25.4l15.4-1.7z' fill='%23ffd79a'/%3E%3C/svg%3E">
 <script>document.documentElement.className+=" js";</script>
+<script id="v46RafGate">
+/* V46 烟花秀期间挂起页面其他 rAF 循环（背景画布/Three/音波环/星尘拖尾…），把全部帧预算留给烟花秀；收场后自动恢复 */
+(function(){
+  if (window.__v46RafGate) return; window.__v46RafGate = 1;
+  try {
+    var raw = window.requestAnimationFrame.bind(window);
+    var held = [];
+    window.__rafRaw = raw;
+    window.requestAnimationFrame = function(cb){
+      if (!window.__fwProActive) return raw(cb);
+      return raw(function(t){
+        if (window.__fwProActive) { held.push(cb); return; }
+        cb(t);
+      });
+    };
+    window.__v46FlushRaf = function(){
+      var list = held; held = [];
+      for (var i=0;i<list.length;i++){
+        (function(fn){ raw(function(t){ try { fn(t); } catch(e){} }); })(list[i]);
+      }
+    };
+  } catch(e){}
+})();
+</script>
 <script type="importmap">{"imports": {"three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
   :root{
@@ -15299,7 +15323,12 @@ const fortuneGroup = new THREE.Group();
   var b1Cv = document.createElement('canvas'), b1 = b1Cv.getContext('2d');
   var b2Cv = document.createElement('canvas'), b2 = b2Cv.getContext('2d');
   var open = false, manual = false, rafId = 0, lastT = 0, simT = 0, prevMute = false;
+  var RAF = (window.__rafRaw || window.requestAnimationFrame).bind(window);
+  // V46 自适应清晰度：卡顿时自动降内部渲染分辨率与粒子上限，顺滑后再自动回升
+  var Q_DPR = [1, 0.86, 0.74, 0.62], Q_STAR = [5200, 4200, 3300, 2600], Q_SOFT = [4700, 3800, 3000, 2400];
+  var qIdx = 0, MAX_STARS = 5200, SOFT_CAP = 4700, perfT = 0, perfN = 0, lastQChange = -1e9, upBlockUntil = 0, upBlockMs = 7000, warmup = 0;
   var stars = [], wordStars = [], layers = [], rockets = [], smokes = [], flashes = [], fountains = [], sched = [];
+  var shocks = [];
   var actIdx = -1, capTimer = 0, tipTimer = 0, textCache = {}, progStart = 0, shakeX = 0, shakeY = 0;
   var PROG_DUR = 54.0, shakeAmp = 0, ntCount = 0, dustCount = 0;
   var endingAt = 0, showExiting = false, exitTimer = 0, END_TAIL = 4.6;
@@ -15347,6 +15376,19 @@ const fortuneGroup = new THREE.Group();
   }
   var glowSpr = PAL.map(function(p){ return makeGlow(p.rgb); });
   var whiteGlow = makeGlow([255, 236, 190]);
+  // V46 空爆气浪：羽化软光环贴图（径向渐变的柔光带，不是硬边线框圆）
+  var ringSpr = PAL.map(function(p){
+    var g = document.createElement('canvas'); g.width = g.height = 160;
+    var gx = g.getContext('2d'), gr = gx.createRadialGradient(80,80,0,80,80,80), a = p.rgb.join(',');
+    gr.addColorStop(0, 'rgba(' + a + ',0)');
+    gr.addColorStop(0.56, 'rgba(' + a + ',0)');
+    gr.addColorStop(0.74, 'rgba(' + a + ',0.08)');
+    gr.addColorStop(0.86, 'rgba(' + a + ',0.34)');
+    gr.addColorStop(0.92, 'rgba(' + a + ',0.14)');
+    gr.addColorStop(1, 'rgba(' + a + ',0)');
+    gx.fillStyle = gr; gx.fillRect(0,0,160,160);
+    return g;
+  });
   var smokeSpr = (function(){
     var g = document.createElement('canvas'); g.width = 64; g.height = 64;
     var gx = g.getContext('2d'), gr = gx.createRadialGradient(32,32,0,32,32,32);
@@ -15563,7 +15605,7 @@ const fortuneGroup = new THREE.Group();
   }
 
   function resize(){
-    dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    dpr = Math.max(0.72, Math.min(1.5, window.devicePixelRatio || 1) * Q_DPR[qIdx]);
     W = Math.max(260, window.innerWidth || 390);
     H = Math.max(400, window.innerHeight || 844);
     hy = Math.round(H * 0.79);
@@ -15582,6 +15624,28 @@ const fortuneGroup = new THREE.Group();
     tr.clearRect(0, 0, W, H);
   }
 
+  function applyQuality(q){
+    q = Math.max(0, Math.min(Q_DPR.length - 1, q));
+    if (q === qIdx) return;
+    qIdx = q; MAX_STARS = Q_STAR[q]; SOFT_CAP = Q_SOFT[q];
+    try { resize(); } catch(e){}
+  }
+  function adaptQuality(raw){
+    if (!(raw > 0) || raw > 140) return;
+    if (warmup > 0) { warmup--; perfT = 0; perfN = 0; return; }
+    perfT += raw; perfN++;
+    if (perfN < 36) return;
+    var avg = perfT / perfN, now = performance.now();
+    perfT = 0; perfN = 0;
+    if (avg > 24 && qIdx < Q_DPR.length - 1 && now - lastQChange > 1200) {
+      applyQuality(qIdx + 1);
+      lastQChange = now; upBlockUntil = now + upBlockMs; upBlockMs = Math.min(45000, upBlockMs * 1.7);
+    } else if (avg < 18.4 && qIdx > 0 && now > upBlockUntil && now - lastQChange > 4500) {
+      applyQuality(qIdx - 1);
+      lastQChange = now; upBlockUntil = now + 6000; upBlockMs = 7000;
+    }
+  }
+
   /* ================= 粒子构造（单态字段，保证 V8 快速路径） ================= */
   function newStar(){
     return {ox:0, oy:0, dx:0, dy:0, dz:0, vx:0, vy:0, vz:0, x:0, y:0, drag:2, g:60, life:2, maxLife:2,
@@ -15589,7 +15653,7 @@ const fortuneGroup = new THREE.Group();
       kind:0, isCarrier:0, popAt:0, satCol:3, popped:0, altCol:-1, split:0, splitRot:0};
   }
   function emitStar(ox, oy, vx, vy, vz, col, opts){
-    if (stars.length >= 5200) return null;
+    if (stars.length >= MAX_STARS) return null;
     var s = newStar();
     s.ox = ox; s.oy = oy; s.vx = vx; s.vy = vy; s.vz = vz || 0;
     s.x = ox; s.y = oy; s.col = col;
@@ -15628,6 +15692,8 @@ const fortuneGroup = new THREE.Group();
   function addFlash(x, y, col, scale){
     if (flashes.length > 26) flashes.shift();
     flashes.push({x:x, y:y, col:colOf(col), r: 105*scale*sc, life:1});
+    if (shocks.length >= 9) shocks.shift();
+    shocks.push({x:x, y:y, col:colOf(col), t:0, dur:R(0.46, 0.66), r0: 10*scale*sc, r1: (120 + 40*scale)*scale*sc});
     smokesBurst(x, y, scale);
   }
   function smokesBurst(x, y, scale){
@@ -16147,7 +16213,7 @@ const fortuneGroup = new THREE.Group();
       f.acc += dt * 78;
       while (f.acc >= 1) {
         f.acc -= 1;
-        if (stars.length < 4700) {
+        if (stars.length < SOFT_CAP) {
           var ang = R(-0.46, 0.46), sp = R(245, 405)*sc;
           var fc = Math.random() < 0.78 ? f.col : 3;
           emitStar(f.x + R(-2,2), hy - 2, Math.sin(ang)*sp, -Math.cos(ang)*sp, R(-12, 12), fc, {drag:1.05, g:295, life:R(1.05, 1.55), maxPts:6, sz:1.0*sc, ember:1});
@@ -16164,7 +16230,7 @@ const fortuneGroup = new THREE.Group();
       r.trail.push(nx, ny);
       if (r.trail.length > 12) r.trail.splice(0, 2);
       r.x = nx; r.y = ny;
-      if (Math.random() < 0.75 && stars.length < 4700) {
+      if (Math.random() < 0.75 && stars.length < SOFT_CAP) {
         emitStar(nx + R(-1.5,1.5), ny + 2, R(-14, 14), R(18, 48), R(-5,5), Math.random()<0.8?3:7, {drag:1.6, g:55, life:R(0.32, 0.62), maxPts:2, sz:R(0.7, 1.05)*sc, kind:1, strobe:3});
       }
       if (r.t >= r.dur) {
@@ -16197,12 +16263,16 @@ const fortuneGroup = new THREE.Group();
         if (flashes.length < 30) flashes.push({x:st.x, y:st.y, col:st.satCol, r:34*sc, life:0.8});
         playCrackleOnly(st.x);
         if (st.kind === 1 || st.kind === 2) dustCount--;
-        stars.splice(i, 1);
+        var lastS = stars.length - 1;
+        if (lastS > i) stars[i] = stars[lastS];
+        stars.pop();
         continue;
       }
       if (st.life <= 0) {
         if (st.kind === 1 || st.kind === 2) dustCount--;
-        stars.splice(i, 1);
+        var lastS = stars.length - 1;
+        if (lastS > i) stars[i] = stars[lastS];
+        stars.pop();
         continue;
       }
       var dr = Math.exp(-st.drag * dt);
@@ -16215,7 +16285,7 @@ const fortuneGroup = new THREE.Group();
 
       st.h.push(st.x, st.y);
       var maxLen = st.maxPts * 2;
-      if (st.h.length > maxLen) st.h.splice(0, st.h.length - maxLen);
+      if (st.h.length > maxLen + 8) st.h.splice(0, st.h.length - maxLen);
 
       // 尾段暖金转换（菊花/垂柳类尾端变金）
       var lifeFrac = st.life / st.maxLife;
@@ -16255,6 +16325,10 @@ const fortuneGroup = new THREE.Group();
     for (i = flashes.length - 1; i >= 0; i--) {
       flashes[i].life -= dt * 5.4;
       if (flashes[i].life <= 0) flashes.splice(i, 1);
+    }
+    for (i = shocks.length - 1; i >= 0; i--) {
+      shocks[i].t += dt;
+      if (shocks[i].t >= shocks[i].dur) shocks.splice(i, 1);
     }
     for (i = smokes.length - 1; i >= 0; i--) {
       var sm = smokes[i]; sm.life -= sm.dec*dt; sm.x += sm.vx*dt; sm.y += sm.vy*dt; sm.r += 8*dt;
@@ -16296,27 +16370,28 @@ const fortuneGroup = new THREE.Group();
         if (Math.sin(simT*30 + s.ph*7) < -0.55) continue;
       }
       var bk = (s.ember === 2) ? 8 : s.col;
-      var h = s.h, hl = h.length;
+      var h = s.h, hl = h.length, h0 = 0;
+      if (hl > s.maxPts * 2) h0 = hl - s.maxPts * 2;
       if (s.kind === 0 || s.kind === 3) {
         // 整段细尾（隔点连线更顺滑省时）
-        if (hl >= 4) {
+        if (hl - h0 >= 4) {
           var fp = fullPaths[bk];
-          fp.moveTo(h[0], h[1]);
-          for (var k=2; k<hl; k+=4) fp.lineTo(h[k], h[k+1]);
+          fp.moveTo(h[h0], h[h0+1]);
+          for (var k=h0+2; k<hl; k+=4) fp.lineTo(h[k], h[k+1]);
           fp.lineTo(h[hl-2], h[hl-1]);
         }
         // 头部亮芯粗尾（近 1/3 历史）
-        var startIdx = Math.max(0, hl - 6);
+        var startIdx = Math.max(h0, hl - 6);
         if (hl - startIdx >= 4) {
           var hp = headPaths[bk];
           hp.moveTo(h[startIdx], h[startIdx+1]);
           for (var k2 = startIdx+2; k2<hl; k2+=2) hp.lineTo(h[k2], h[k2+1]);
           hp.lineTo(h[hl-2], h[hl-1]);
         }
-      } else if (hl >= 4) {
+      } else if (hl - h0 >= 4) {
         // 金粉/噼啪小短尾
         var fp2 = fullPaths[bk];
-        fp2.moveTo(h[0], h[1]); fp2.lineTo(h[hl-2], h[hl-1]);
+        fp2.moveTo(h[h0], h[h0+1]); fp2.lineTo(h[hl-2], h[hl-1]);
       }
       // 收集亮芯点
       if (s.strobe === 3) {
@@ -16352,18 +16427,24 @@ const fortuneGroup = new THREE.Group();
     }
     tr.globalAlpha = 1;
 
-    // 星尘字在 trCv 里铺柔和光晕与飞行流萤尾
+    // 星尘字在 trCv 里铺柔和光晕与飞行流萤尾（V46：按色分桶批量填充，几千颗字尘只发 2~4 次 draw call）
     if (wordStars.length) {
+      var wfill = [], wstrk = [];
       for (i=0; i<wordStars.length; i++) {
-        var w0 = wordStars[i];
-        tr.fillStyle = PAL[w0.col].c;
-        tr.globalAlpha = 0.28;
-        tr.beginPath(); tr.arc(w0.x, w0.y, 0.8, 0, 6.283); tr.fill();
-        var spd = Math.hypot(w0.vx, w0.vy);
-        if (spd > 35) {
-          tr.globalAlpha = 0.65; tr.strokeStyle = PAL[w0.col].mid; tr.lineWidth = 1.25;
-          tr.beginPath(); tr.moveTo(w0.x - w0.vx*0.035, w0.y - w0.vy*0.035); tr.lineTo(w0.x, w0.y); tr.stroke();
+        var w0 = wordStars[i], wb = w0.col, wp;
+        wp = wfill[wb] || (wfill[wb] = new Path2D());
+        wp.moveTo(w0.x + 0.8, w0.y); wp.arc(w0.x, w0.y, 0.8, 0, 6.283);
+        var wvx = w0.vx, wvy = w0.vy;
+        if (wvx*wvx + wvy*wvy > 1225) {
+          wp = wstrk[wb] || (wstrk[wb] = new Path2D());
+          wp.moveTo(w0.x - wvx*0.035, w0.y - wvy*0.035); wp.lineTo(w0.x, w0.y);
         }
+      }
+      tr.globalAlpha = 0.28;
+      for (b=0; b<BUCKETS; b++) if (wfill[b]) { tr.fillStyle = PAL[b===8?3:b].c; tr.fill(wfill[b]); }
+      if (wstrk.length) {
+        tr.globalAlpha = 0.65; tr.lineWidth = 1.25;
+        for (b=0; b<BUCKETS; b++) if (wstrk[b]) { tr.strokeStyle = PAL[b===8?3:b].mid; tr.stroke(wstrk[b]); }
       }
       tr.globalAlpha = 1;
     }
@@ -16394,8 +16475,10 @@ const fortuneGroup = new THREE.Group();
     b1.globalCompositeOperation = 'source-over';
     b1.clearRect(0, 0, b1Cv.width, b1Cv.height);
     b1.drawImage(trCv, 0, 0, b1Cv.width, b1Cv.height);
-    b2.clearRect(0, 0, b2Cv.width, b2Cv.height);
-    b2.drawImage(b1Cv, 0, 0, b2Cv.width, b2Cv.height);
+    if (qIdx < 2) {
+      b2.clearRect(0, 0, b2Cv.width, b2Cv.height);
+      b2.drawImage(b1Cv, 0, 0, b2Cv.width, b2Cv.height);
+    }
 
     // 江面烟花倒影（单次连续镜像 + 表面细碎波光，无分片横纹）
     ctx.save();
@@ -16406,8 +16489,7 @@ const fortuneGroup = new THREE.Group();
     ctx.scale(1, -reflK);
     ctx.globalAlpha = 0.32;
     ctx.drawImage(trCv, 0, 0, W, H);
-    ctx.globalAlpha = 0.22;
-    ctx.drawImage(b2Cv, 0, 0, W, H);
+    if (qIdx < 2) { ctx.globalAlpha = 0.22; ctx.drawImage(b2Cv, 0, 0, W, H); }
     ctx.restore();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (var wg=0; wg<42; wg++) {
@@ -16422,10 +16504,25 @@ const fortuneGroup = new THREE.Group();
 
     // 镜头柔光 Bloom（叠加在夜空上，给粒子镀上一层电影感柔晕）
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.48;
-    ctx.drawImage(b2Cv, shakeX*0.4, shakeY*0.4, W, H);
-    ctx.globalAlpha = 0.62;
-    ctx.drawImage(b1Cv, shakeX*0.6, shakeY*0.6, W, H);
+    if (qIdx < 2) {
+      ctx.globalAlpha = 0.48;
+      ctx.drawImage(b2Cv, shakeX*0.4, shakeY*0.4, W, H);
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(b1Cv, shakeX*0.6, shakeY*0.6, W, H);
+    } else {
+      ctx.globalAlpha = 0.78;
+      ctx.drawImage(b1Cv, shakeX*0.6, shakeY*0.6, W, H);
+    }
+
+    // 空爆气浪：一圈羽化软光环向外推开再化开，给“炸开”的瞬间加一层空气感
+    for (i = 0; i < shocks.length; i++) {
+      var shk = shocks[i], spg = shk.t / shk.dur, se = 1 - Math.pow(1 - spg, 2.2);
+      var sr2 = shk.r0 + (shk.r1 - shk.r0) * se;
+      var sa2 = (1 - spg) * (1 - spg) * 0.78;
+      if (sa2 < 0.02) continue;
+      ctx.globalAlpha = sa2;
+      ctx.drawImage(ringSpr[shk.col === 8 ? 3 : shk.col] || whiteGlow, shk.x - sr2, shk.y - sr2, sr2 * 2, sr2 * 2);
+    }
 
     // 绽放闪光光球（带色彩的光雾，不是大白点）
     for (i = 0; i < flashes.length; i++) {
@@ -16524,15 +16621,17 @@ const fortuneGroup = new THREE.Group();
 
   function loop(now){
     if (!open) return;
-    rafId = requestAnimationFrame(loop);
+    rafId = RAF(loop);
     if (manual) { lastT = now; return; }
-    var dt = Math.min(0.04, Math.max(0.004, (now - lastT)/1000));
+    var raw = now - lastT;
+    if (!document.hidden) adaptQuality(raw);
+    var dt = Math.min(0.04, Math.max(0.004, raw/1000));
     lastT = now;
     try { tick(dt, false); } catch(e){ window.__fwProErr = String((e && e.stack) || e); }
   }
 
   function resetAll(){
-    stars = []; wordStars = []; layers = []; rockets = []; smokes = []; flashes = []; fountains = []; sched = [];
+    stars = []; wordStars = []; layers = []; rockets = []; smokes = []; flashes = []; fountains = []; sched = []; shocks = [];
     ntCount = 0; dustCount = 0; shakeAmp = 0; textCache = {};
     if (trCv.width) { tr.setTransform(1,0,0,1,0,0); tr.clearRect(0,0,trCv.width,trCv.height); tr.setTransform(dpr,0,0,dpr,0,0); }
   }
@@ -16553,6 +16652,7 @@ const fortuneGroup = new THREE.Group();
       if (window.__v26CdShow && window.__v26CdShow.state && window.__v26CdShow.state().active) window.__v26CdShow.close();
     } catch(e){}
     resetAll();
+    perfT = 0; perfN = 0; warmup = 26;
     resize();
     root.classList.remove('pure');
     document.getElementById('fwPureBtn').textContent = '纯净';
@@ -16564,7 +16664,7 @@ const fortuneGroup = new THREE.Group();
     tip.style.opacity = '1';
     clearTimeout(tipTimer); tipTimer = setTimeout(function(){ tip.style.opacity = '0'; }, 4200);
     lastT = performance.now();
-    rafId = requestAnimationFrame(loop);
+    rafId = RAF(loop);
   }
 
   // 烟花秀放完 → 先淡出画面，再真正收场（期间点“加场”可取消）
@@ -16592,6 +16692,7 @@ const fortuneGroup = new THREE.Group();
     clearTimeout(capTimer); clearTimeout(tipTimer);
     root.classList.remove('show','pure');
     document.body.classList.remove('fw-pro-on');
+    try { if (window.__v46FlushRaf) window.__v46FlushRaf(); } catch(e){}
     try { window.__v26MuteFx = prevMute; } catch(e){}
     setTimeout(function(){ if (!open) resetAll(); }, 80);
   }
@@ -16688,7 +16789,7 @@ const fortuneGroup = new THREE.Group();
       var n = Math.max(1, Math.ceil(sec/0.033));
       for (var i=0; i<n; i++) { updateSim(sec/n); if (i % 4 === 3 || i === n-1) render(); }
     },
-    stats: function(){ return {open:open, stars:stars.length, wordStars:wordStars.length, rockets:rockets.length, fountains:fountains.length, layers:layers.length, hasWords:hasWords(), cap:document.getElementById('fwProAct').textContent, autoArmed:autoArmed, autoFired:autoFired, fxOn:fxOn}; }
+    stats: function(){ return {open:open, stars:stars.length, wordStars:wordStars.length, rockets:rockets.length, fountains:fountains.length, layers:layers.length, hasWords:hasWords(), cap:document.getElementById('fwProAct').textContent, autoArmed:autoArmed, autoFired:autoFired, fxOn:fxOn, q:qIdx, dpr:dpr, maxStars:MAX_STARS, shocks:shocks.length}; }
   };
 })();
  } catch(__bootErr) { try { console.error('[模块跳过]', 'id=fwProScript', __bootErr); } catch(_e){} }
@@ -16766,6 +16867,7 @@ const fortuneGroup = new THREE.Group();
   var KEYS = ['gold','gold','gold','pink','pink','violet','cyan'];
   var parts = [], rings = [], dirty = false;
   function spawn(x, y, n, kind){
+    if (window.__fwProActive) return;
     for (var i=0;i<n;i++){
       var a = Math.random()*6.283, sp = kind==='click' ? (0.5 + Math.random()*2.8) : (0.08 + Math.random()*0.55);
       parts.push({ x:x + (Math.random()-.5)*6, y:y + (Math.random()-.5)*6,
@@ -16775,7 +16877,7 @@ const fortuneGroup = new THREE.Group();
         k: KEYS[(Math.random()*KEYS.length)|0], ph: Math.random()*6.283 });
     }
     if (parts.length > 140) parts.splice(0, parts.length - 140);
-    dirty = true;
+    dirty = true; wakeFx();
   }
   var lastMove = 0;
   function onMove(x, y){
@@ -16791,13 +16893,17 @@ const fortuneGroup = new THREE.Group();
   window.addEventListener('mouseup', function(){ mDown = false; });
   document.addEventListener('mousemove', function(e){ if (mDown) onMove(e.clientX, e.clientY); }, {passive:true});
   document.addEventListener('pointerdown', function(e){
+    if (window.__fwProActive) return;
     var t = e.target;
     var btn = t && t.closest && t.closest('button,.btn,.play-tip,.dot,.topbar-star,.v16-ball-btn,.v21-chip');
     spawn(e.clientX, e.clientY, btn ? 12 : 4, 'click');
     if (btn){ rings.push({ x:e.clientX, y:e.clientY, r:6, a:0.85, w:2.2 }); if (rings.length > 6) rings.shift(); }
   }, {passive:true});
+  var fxRunning = false;
+  function wakeFx(){ if (!fxRunning){ fxRunning = true; requestAnimationFrame(loop); } }
   function loop(){
-    if (!dirty && !parts.length && !rings.length){ requestAnimationFrame(loop); return; }
+    fxRunning = false;
+    if (!dirty && !parts.length && !rings.length) return;
     cx.clearRect(0, 0, vw, vh);
     var i, p;
     cx.save(); cx.globalCompositeOperation = 'lighter';
@@ -16817,10 +16923,10 @@ const fortuneGroup = new THREE.Group();
       cx.beginPath(); cx.arc(rg.x, rg.y, rg.r, 0, 6.283); cx.stroke();
     }
     cx.restore();
-    if (!parts.length && !rings.length) dirty = false;
-    requestAnimationFrame(loop);
+    if (parts.length || rings.length){ fxRunning = true; requestAnimationFrame(loop); }
+    else dirty = false;
   }
-  requestAnimationFrame(loop);
+  wakeFx();
 
   /* ---------- 翻幕呼吸光 ---------- */
   var pulse = document.createElement('div'); pulse.id = 'v45Pulse'; pulse.setAttribute('aria-hidden','true');
