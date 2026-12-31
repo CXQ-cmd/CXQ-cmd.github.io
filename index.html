@@ -2347,6 +2347,149 @@ h2.sec-title{background-image:linear-gradient(100deg,#fff4e0 0%,#ffd79a 24%,#fff
 #fwProRoot.fwp-out{display:block !important;pointer-events:none;animation:fwProOut .95s ease forwards !important}
 @keyframes fwProOut{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.03)}}
 </style>
+<script id="v43PhoneFrameBoot">
+/* ---- [id=v43PhoneFrameBoot] V43 只做手机：电脑/平板宽屏只呈现居中的 430px 手机画幅 ---- */
+(function(){
+  var PW = 430;
+  var docEl = document.documentElement;
+  var desc = null, proto = null, host = window;
+  try {
+    desc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    if (!desc) {
+      proto = Object.getPrototypeOf(window);
+      while (proto && !desc) { desc = Object.getOwnPropertyDescriptor(proto, 'innerWidth'); if (!desc) proto = Object.getPrototypeOf(proto); }
+    }
+  } catch(e){}
+  function nativeW(){
+    try { if (desc && desc.get) return desc.get.call(window); } catch(e){}
+    return window.innerWidth || 0;
+  }
+  var framed = false;
+  function wantFrame(){
+    var w = nativeW(), h = window.innerHeight || 0;
+    return w >= 600 && h >= 500;
+  }
+  function offX(){ return framed ? (nativeW() - PW) / 2 : 0; }
+  function apply(){
+    var want = wantFrame();
+    if (want === framed) return;
+    framed = want;
+    try { docEl.classList.toggle('phoneFrame', want); } catch(e){}
+    try {
+      if (want) Object.defineProperty(window, 'innerWidth', { configurable: true, enumerable: true, get: function(){ return PW; } });
+      else if (proto) { try { delete window.innerWidth; } catch(e){} }
+      else if (desc) Object.defineProperty(window, 'innerWidth', desc);
+      else { try { delete window.innerWidth; } catch(e){} }
+    } catch(e){}
+  }
+  apply();
+  window.addEventListener('resize', apply, {passive:true});
+  window.addEventListener('orientationchange', function(){ setTimeout(apply, 60); }, {passive:true});
+
+  // 事件 clientX 换算到手机画幅坐标系（电脑上鼠标点哪儿就命中画幅里的哪儿）
+  function fixEvt(e){
+    if (!framed) return;
+    if (e.__v43x) return;
+    var x = e.clientX;
+    if (typeof x !== 'number') return;
+    if (x === 0 && e.clientY === 0) return;
+    var o = offX(); if (!o) return;
+    try {
+      Object.defineProperty(e, 'clientX', { configurable: true, enumerable: true, value: x - o });
+      var px = e.pageX;
+      if (typeof px === 'number') Object.defineProperty(e, 'pageX', { configurable: true, enumerable: true, value: px - o });
+      e.__v43x = 1;
+    } catch(_){}
+  }
+  ['pointerdown','pointerup','pointermove','pointercancel','mousedown','mouseup','mousemove','click','dblclick','contextmenu'].forEach(function(t){
+    window.addEventListener(t, fixEvt, {capture: true, passive: true});
+  });
+
+  // 元素 rect 同步平移，保证与 clientX 混算时和手机上一致
+  try {
+    var origGBCR = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function(){
+      var r = origGBCR.call(this);
+      if (!framed) return r;
+      var o = offX(); if (!o) return r;
+      return { x: r.x - o, y: r.y, left: r.left - o, right: r.right - o, top: r.top, bottom: r.bottom, width: r.width, height: r.height,
+        toJSON: function(){ return { x: this.x, y: this.y, left: this.left, right: this.right, top: this.top, bottom: this.bottom, width: this.width, height: this.height }; } };
+    };
+  } catch(e){}
+})();
+</script>
+<style id="v43PhoneOnly">
+/* ===== V43 只做手机：手机端加固；电脑/平板宽屏只呈现 430px 手机画幅 ===== */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#v18MarkToast{max-width:92%}
+@keyframes v43DmMove{from{transform:translateX(460px)}to{transform:translateX(-120%)}}
+html.phoneFrame .dm-item{animation-name:v43DmMove !important}
+@media (hover:none) and (pointer:coarse){
+  input, textarea, select{font-size:16px !important}
+}
+html.phoneFrame{background:#02030a;background-image:radial-gradient(ellipse at 50% 18%,#111a44 0%,#070c22 42%,#02040d 78%,#010207 100%);overflow:hidden}
+html.phoneFrame body{
+  width:430px !important;min-width:430px !important;max-width:430px !important;
+  margin:0 auto !important;height:100% !important;
+  transform:translateZ(0);
+  box-shadow:0 0 0 1px rgba(255,215,154,.22),0 0 90px rgba(0,0,0,.72),0 0 220px rgba(36,48,120,.28);
+  overflow:hidden !important;
+}
+html.phoneFrame #s5::before, html.phoneFrame #s6::before{width:min(92%,460px)}
+html.phoneFrame .v16-cb-orbit.o1{width:404px;height:129px}
+html.phoneFrame .v16-cb-orbit.o2{width:447px;height:155px}
+html.phoneFrame #v25TubeCv{width:100%;height:100%}
+html.phoneFrame #s5:not(.has-fortune) .tube3d-stage{height:324px}
+</style>
+<style id="v44Polish">
+/* ===== V44：桌面手机画幅质感（圆角屏 + 双层描边 + 反光）+ 首屏入场 ===== */
+html.phoneFrame{
+  background:#03040c;
+  background-image:radial-gradient(70% 46% at 50% -6%,#1b2558 0%,rgba(11,16,40,0) 70%),radial-gradient(46% 34% at 6% 102%,rgba(122,52,82,.34),transparent 70%),radial-gradient(46% 34% at 94% 102%,rgba(40,86,120,.3),transparent 70%),radial-gradient(ellipse at 50% 40%,#0a1026 0%,#04060f 62%,#010208 100%);
+}
+html.phoneFrame body{
+  border-radius:36px;
+  box-shadow:0 0 0 1px rgba(255,225,170,.26),0 0 0 6px rgba(8,10,22,.94),0 0 0 7px rgba(255,225,170,.13),0 26px 90px rgba(0,0,0,.8),0 0 230px rgba(46,64,150,.3),0 0 120px rgba(255,170,110,.1) !important;
+}
+#v44Bezel{display:none}
+html.phoneFrame #v44Bezel{display:block;position:fixed;inset:0;z-index:2147483600;pointer-events:none;border-radius:36px;box-shadow:inset 0 0 0 1px rgba(255,232,190,.16),inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.6),inset 0 0 70px rgba(0,0,0,.32);}
+html.phoneFrame #v44Bezel::before{content:"";position:absolute;inset:0;border-radius:36px;background:linear-gradient(115deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.02) 15%,transparent 29%,transparent 73%,rgba(255,255,255,.03) 86%,transparent 100%);}
+/* 开场幕布：轻微放大+虚化散开，揭幕更有质感 */
+.curtain{will-change:opacity,transform,filter;}
+.curtain.hide{transform:scale(1.07);filter:blur(9px);transition:opacity .62s ease,transform .78s cubic-bezier(.2,.8,.25,1),filter .72s ease,visibility .78s !important;}
+</style>
+<script id="v44Boot">
+(function(){
+  // 桌面手机画幅：屏幕反光/描边层
+  try{
+    var addBez = function(){
+      if (document.getElementById('v44Bezel')) return;
+      var bez = document.createElement('div'); bez.id = 'v44Bezel'; bez.setAttribute('aria-hidden','true');
+      document.body.appendChild(bez);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addBez); else addBez();
+  }catch(_){}
+  // 首屏入场：幕布揭开后，2027 / 文案卡 / 按钮 依次轻轻上浮（只放一次）
+  var played = false;
+  function play(){
+    if (played) return; played = true;
+    var list = [['#s1 .hero-year',0],['#s1 .cover-card',1],['#s1 .btn',2],['#s1 .v16-ball-btn',3]];
+    list.forEach(function(it){
+      var el = document.querySelector(it[0]); if (!el || typeof el.animate !== 'function') return;
+      try{ el.animate([{opacity:0, translate:'0px 24px'},{opacity:1, translate:'0px 0px'}], {duration:720, delay:120 + it[1]*110, easing:'cubic-bezier(.2,.8,.25,1)', fill:'backwards'}); }catch(_){}
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(play, 780); });
+  setTimeout(function(){ if (document.readyState === 'complete') play(); }, 3200);
+})();
+</script>
+<style id="v45FxCss">
+/* ===== V45 全局特效：指尖星尘（四色）/ 点击星爆+光环 / 翻幕呼吸光 ===== */
+#v45Trail{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147482000;}
+#v45Pulse{position:fixed;inset:0;pointer-events:none;z-index:2147481000;opacity:0;background:radial-gradient(ellipse 84% 58% at 50% 42%,rgba(255,226,178,.20) 0%,rgba(255,180,120,.08) 38%,rgba(255,160,110,0) 70%);}
+#v45Pulse.go{animation:v45Pulse .95s cubic-bezier(.2,.7,.3,1) both;}
+@keyframes v45Pulse{0%{opacity:0}14%{opacity:1}100%{opacity:0}}
+</style>
 </head>
 <body>
 <img decoding="async" id="daliSatImg" crossorigin="anonymous" data-defer-src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UogKbOPLioEYRoxCiRbcI9M1nJh" alt="大理卫星实景底图" style="position:fixed;left:-20px;top:-20px;width:4px;height:4px;opacity:0;pointer-events:none;z-index:-1">
@@ -7833,6 +7976,9 @@ html.v40-pager #deck{ touch-action:none; overscroll-behavior:none; }
   function onTouchStart(e){
     if (!e.touches || e.touches.length !== 1){ tState = null; return; }
     if (blocked()){ tState = null; return; }
+    // V43：贴着左右屏边起手的滑动留给手机系统返回手势，不抢
+    var t00 = e.touches[0], _vw0 = (document.documentElement && document.documentElement.clientWidth) || window.innerWidth || 390;
+    if (t00.clientX < 24 || t00.clientX > _vw0 - 24){ tState = null; return; }
     stopAnim();
     var t = e.touches[0];
     var stops = buildStops();
@@ -16593,6 +16739,119 @@ const fortuneGroup = new THREE.Group();
     window.addEventListener(ev, function(){ hydrate(); }, { once:true, passive:true });
   });
   window.__hydrateDeferredImgs = hydrate;
+})();
+</script>
+<script id="v45Fx">
+(function(){
+  if (window.__v45Fx) return; window.__v45Fx = 1;
+  try{ if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; }catch(_){}
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  var vw = window.innerWidth || 390, vh = window.innerHeight || 844;
+  var cv = document.createElement('canvas'); cv.id = 'v45Trail'; cv.setAttribute('aria-hidden','true');
+  var cx = cv.getContext('2d');
+  function fit(){ vw = window.innerWidth || 390; vh = window.innerHeight || 844; cv.width = Math.round(vw*dpr); cv.height = Math.round(vh*dpr); cx.setTransform(dpr,0,0,dpr,0,0); }
+  fit(); window.addEventListener('resize', fit);
+  function sprite(c0, c1){
+    var s = document.createElement('canvas'); s.width = s.height = 48;
+    var g = s.getContext('2d'); var gr = g.createRadialGradient(24,24,0,24,24,24);
+    gr.addColorStop(0, c0); gr.addColorStop(.35, c1); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(24,24,24,0,6.283); g.fill(); return s;
+  }
+  var SP = {
+    gold: sprite('rgba(255,246,220,.95)','rgba(255,196,104,.44)'),
+    pink: sprite('rgba(255,238,242,.92)','rgba(255,140,170,.40)'),
+    violet: sprite('rgba(240,234,255,.92)','rgba(170,140,255,.38)'),
+    cyan: sprite('rgba(232,248,255,.9)','rgba(130,210,255,.34)')
+  };
+  var KEYS = ['gold','gold','gold','pink','pink','violet','cyan'];
+  var parts = [], rings = [], dirty = false;
+  function spawn(x, y, n, kind){
+    for (var i=0;i<n;i++){
+      var a = Math.random()*6.283, sp = kind==='click' ? (0.5 + Math.random()*2.8) : (0.08 + Math.random()*0.55);
+      parts.push({ x:x + (Math.random()-.5)*6, y:y + (Math.random()-.5)*6,
+        vx: Math.cos(a)*sp, vy: Math.sin(a)*sp - (kind==='click' ? 0.5 : 0.34),
+        r: kind==='click' ? (1.5 + Math.random()*2.2) : (0.85 + Math.random()*1.45),
+        life: 1, dec: kind==='click' ? (0.016 + Math.random()*0.012) : (0.02 + Math.random()*0.014),
+        k: KEYS[(Math.random()*KEYS.length)|0], ph: Math.random()*6.283 });
+    }
+    if (parts.length > 140) parts.splice(0, parts.length - 140);
+    dirty = true;
+  }
+  var lastMove = 0;
+  function onMove(x, y){
+    var t = performance.now(); if (t - lastMove < 16) return; lastMove = t;
+    spawn(x, y, 2, 'move');
+  }
+  document.addEventListener('touchmove', function(e){
+    if (!e.touches || !e.touches.length) return;
+    for (var i=0;i<e.touches.length;i++) onMove(e.touches[i].clientX, e.touches[i].clientY);
+  }, {passive:true});
+  var mDown = false;
+  document.addEventListener('mousedown', function(){ mDown = true; });
+  window.addEventListener('mouseup', function(){ mDown = false; });
+  document.addEventListener('mousemove', function(e){ if (mDown) onMove(e.clientX, e.clientY); }, {passive:true});
+  document.addEventListener('pointerdown', function(e){
+    var t = e.target;
+    var btn = t && t.closest && t.closest('button,.btn,.play-tip,.dot,.topbar-star,.v16-ball-btn,.v21-chip');
+    spawn(e.clientX, e.clientY, btn ? 12 : 4, 'click');
+    if (btn){ rings.push({ x:e.clientX, y:e.clientY, r:6, a:0.85, w:2.2 }); if (rings.length > 6) rings.shift(); }
+  }, {passive:true});
+  function loop(){
+    if (!dirty && !parts.length && !rings.length){ requestAnimationFrame(loop); return; }
+    cx.clearRect(0, 0, vw, vh);
+    var i, p;
+    cx.save(); cx.globalCompositeOperation = 'lighter';
+    for (i = parts.length - 1; i >= 0; i--){
+      p = parts[i];
+      p.x += p.vx; p.y += p.vy; p.vx *= 0.962; p.vy = p.vy*0.962 - 0.012; p.life -= p.dec; p.ph += 0.22;
+      if (p.life <= 0){ parts.splice(i, 1); continue; }
+      var tw = 0.7 + 0.3*Math.sin(p.ph);
+      cx.globalAlpha = Math.max(0, p.life) * tw;
+      var sz = p.r * (2.4 + p.life*2.3);
+      cx.drawImage(SP[p.k], p.x - sz, p.y - sz, sz*2, sz*2);
+    }
+    for (i = rings.length - 1; i >= 0; i--){
+      var rg = rings[i]; rg.r += 2.6; rg.a -= 0.045; rg.w = Math.max(0.6, rg.w - 0.05);
+      if (rg.a <= 0){ rings.splice(i, 1); continue; }
+      cx.globalAlpha = 1; cx.strokeStyle = 'rgba(255,226,172,' + rg.a + ')'; cx.lineWidth = rg.w;
+      cx.beginPath(); cx.arc(rg.x, rg.y, rg.r, 0, 6.283); cx.stroke();
+    }
+    cx.restore();
+    if (!parts.length && !rings.length) dirty = false;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ---------- 翻幕呼吸光 ---------- */
+  var pulse = document.createElement('div'); pulse.id = 'v45Pulse'; pulse.setAttribute('aria-hidden','true');
+  function doPulse(){
+    try{ pulse.classList.remove('go'); void pulse.offsetWidth; pulse.classList.add('go'); }catch(_){}
+  }
+  var lastScene = 0;
+  function readScene(){
+    var cl = document.body.classList, n = 0;
+    for (var i=0;i<cl.length;i++){
+      var m = /^(?:v31-s|v29-s)(\d)-on$/.exec(cl[i]); if (m) n = +m[1];
+    }
+    return n;
+  }
+  function watch(){
+    if (!document.body) return;
+    lastScene = readScene();
+    try{
+      new MutationObserver(function(){
+        var n = readScene();
+        if (n && n !== lastScene){ lastScene = n; doPulse(); }
+      }).observe(document.body, {attributes:true, attributeFilter:['class']});
+    }catch(_){}
+  }
+  function mount(){
+    if (!document.body) return;
+    document.body.appendChild(pulse);
+    document.body.appendChild(cv);
+    watch();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
 </script>
 </body>
