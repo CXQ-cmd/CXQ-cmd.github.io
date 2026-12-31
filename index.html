@@ -2322,6 +2322,27 @@ body.fw-pro-on .modal-mask,body.fw-pro-on #scratchModal,body.fw-pro-on #posterLa
 #v18JournalModal, #v18NavModal, #v18HintModal{ z-index:150 !important; }
 .secret-slip-mask{ z-index:165 !important; }
 </style>
+<style id="v41Premium">
+/* ===== V41 整体质感升级：细颗粒、流光标题、星轨双环、进度条辉光 ===== */
+body::after{content:"";position:fixed;inset:0;z-index:58;pointer-events:none;opacity:.05;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px}
+body.v26cd-on::after,body.fw-pro-on::after{display:none}
+
+@keyframes v41Flow{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+h2.sec-title{background-image:linear-gradient(100deg,#fff4e0 0%,#ffd79a 24%,#fffaf0 40%,#ff9db8 56%,#ffd79a 76%,#fff4e0 100%) !important;background-size:200% 100% !important;-webkit-background-clip:text !important;background-clip:text !important;animation:v41Flow 7.5s linear infinite}
+.hero-year .main{background-image:linear-gradient(100deg,#fffaf0 0%,#ffd79a 22%,#fffdf6 38%,#ff8fab 55%,#ffd79a 78%,#fffaf0 100%) !important;background-size:200% 100% !important;-webkit-background-clip:text !important;background-clip:text !important;animation:v41Flow 9s linear infinite}
+
+.hero-year .ring::before{content:"";position:absolute;left:14%;top:-2.6px;width:5px;height:5px;border-radius:50%;background:#fff4d4;box-shadow:0 0 10px 2px rgba(255,214,150,.95);pointer-events:none}
+.hero-year .ring::after{content:"";position:absolute;inset:-1px;border-radius:50%;border:1px dashed rgba(255,215,154,.32);animation:v41Orbit 32s linear infinite;pointer-events:none}
+@keyframes v41Orbit{to{transform:rotate(360deg)}}
+
+@keyframes v41DotPulse{0%,100%{box-shadow:0 0 8px rgba(255,215,154,.55)}50%{box-shadow:0 0 16px rgba(255,215,154,1)}}
+.dots button.active{animation:v41DotPulse 2.6s ease-in-out infinite}
+.top-progress i{filter:drop-shadow(0 0 4px rgba(255,205,140,.75))}
+.sky-bar i{box-shadow:0 0 10px rgba(255,180,140,.7)}
+@media (prefers-reduced-motion: reduce){
+  h2.sec-title,.hero-year .main,.hero-year .ring::after,.dots button.active{animation:none !important}
+}
+</style>
 </head>
 <body>
 <img decoding="async" id="daliSatImg" crossorigin="anonymous" data-defer-src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UogKbOPLioEYRoxCiRbcI9M1nJh" alt="大理卫星实景底图" style="position:fixed;left:-20px;top:-20px;width:4px;height:4px;opacity:0;pointer-events:none;z-index:-1">
@@ -3793,53 +3814,134 @@ const PALETTES = [
 function launchRocket(tx, ty){
   tx = tx !== undefined ? tx : rand(W*0.15, W*0.85);
   ty = ty !== undefined ? ty : rand(H*0.12, H*0.45);
-  rockets.push({ x: tx + rand(-30,30), y: H + 10, tx, ty, vy: -rand(9.5,13), trail: [], palette: pick(PALETTES), type: pickType() });
+  rockets.push({ x: tx + rand(-30,30), y: H + 10, tx, ty, vy: -rand(9.5,13), trail: [], palette: pick(PALETTES), type: pickType(), ph: rand(0, 6.28) });
 }
 
 function pickType(){
   const r = Math.random();
-  return r < 0.13 ? 'heart' : (r < 0.30 ? 'ring' : (r < 0.46 ? 'willow' : (r < 0.60 ? 'double' : 'normal')));
+  if(r < 0.10) return 'heart';
+  if(r < 0.20) return 'ring';
+  if(r < 0.31) return 'willow';
+  if(r < 0.42) return 'chrys';
+  if(r < 0.52) return 'double';
+  if(r < 0.61) return 'palm';
+  if(r < 0.71) return 'crackle';
+  if(r < 0.79) return 'saturn';
+  if(r < 0.87) return 'star5';
+  return 'peony';
 }
 function addSpark(x, y, vx, vy, o){
-  sparks.push({ x, y, vx, vy, g:o.g, drag:o.drag, life:1, decay:o.decay, color:o.color, size:o.size, len:o.len || 1.7, tw:!!o.tw });
+  sparks.push({ x, y, vx, vy, g:o.g, drag:o.drag, life:1, decay:o.decay, color:o.color, size:o.size, len:o.len || 1.7,
+    tw:!!o.tw, ph:o.ph != null ? o.ph : Math.random()*6.283, hot:o.hot || 0, ember:o.ember || 0, crackle:o.crackle || 0 });
 }
 function explode(x, y, palette, type){
-  flashes.push({ x, y, r: rand(70,120), a: 0.5 });
-  shockwaves.push({x, y, r: 4, max: rand(70,110), a: .5});
+  // 兼容三种传参：十六进制数组 / [r,g,b] 数组 / 缺省
+  const cols = (palette && palette.length) ? palette.map(c => Array.isArray(c) ? ('rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')') : c) : ['#ffd79a','#ff9db8','#fff2d6'];
+  const P = i => cols[i % cols.length];
+  flashes.push({ x, y, r: rand(78,128), a: 0.55 });
+  shockwaves.push({ x, y, r: 4, max: rand(84,128), a: .42 });
+  const M = isMobile;
   if(type === 'heart'){
-    const n = isMobile ? 70 : 100;
+    const n = M ? 72 : 104, k = rand(.19,.225);
     for(let i=0;i<n;i++){
       const t = (i/n)*Math.PI*2;
       const hx = 16*Math.pow(Math.sin(t),3);
       const hy = -(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
-      const sp = rand(0.19,0.23);
-      addSpark(x, y, hx*sp, hy*sp, { g:0.055, drag:0.975, decay:rand(.009,.014), color:palette[1], size:rand(1.8,2.8) });
+      addSpark(x, y, hx*k*rand(.96,1.04), hy*k*rand(.96,1.04), { g:0.05, drag:0.974, decay:rand(.008,.012), color:P(1), size:rand(1.8,2.6), len:2.6, hot:.55, ember:1, tw:Math.random()<.25 });
     }
-    for(let i=0;i<20;i++) addSpark(x, y, rand(-2,2), rand(-2,2), { g:.06, drag:.97, decay:.015, color:'#fff5e0', size:1.6 });
+    for(let i=0;i<(M?26:40);i++){
+      const t = (i/40)*Math.PI*2;
+      const hx = 16*Math.pow(Math.sin(t),3)*.48, hy = -(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*.48;
+      addSpark(x, y, hx*k, hy*k, { g:0.045, drag:0.974, decay:rand(.009,.012), color:'#ffe9b8', size:rand(1.5,2.0), len:1.6, hot:.5 });
+    }
+    for(let i=0;i<16;i++) addSpark(x, y, rand(-1.5,1.5), rand(-1.5,1.5), { g:.06, drag:.97, decay:.016, color:'#fff5e0', size:1.5, len:1.1, hot:.8 });
   } else if(type === 'willow'){
-    const n = isMobile ? 70 : 110;
+    const n = M ? 72 : 108;
+    const wcol = ['#ffd98a','#ffe9b8','#ffc56b','#ffdf9e'];
     for(let i=0;i<n;i++){
-      const ang = Math.random()*Math.PI*2, sp = Math.pow(Math.random(),0.6)*rand(2.4,5.6);
-      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.07,.1), drag:rand(.968,.98), decay:rand(.0045,.0075), color:pick(['#ffd98a','#ffe9b8','#ffc56b']), size:rand(1.4,2.2), len:3.4, tw:true });
+      const ang = Math.random()*Math.PI*2, sp = Math.pow(Math.random(),0.55)*rand(2.6,5.8);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.072,.098), drag:rand(.976,.986), decay:rand(.0038,.0062), color:pick(wcol), size:rand(1.4,2.3), len:5.0, tw:true, ember:1, hot:.6 });
+    }
+  } else if(type === 'chrys'){
+    const n = M ? 100 : 150, base = rand(6.2, 7.6);
+    for(let i=0;i<n;i++){
+      const ang = Math.random()*Math.PI*2, sp = base*(0.72 + 0.28*Math.pow(Math.random(), .5));
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.045,.062), drag:rand(.972,.982), decay:rand(.0055,.008), color:pick(cols), size:rand(1.5,2.4), len:4.2, hot:.7, ember:1, tw:Math.random()<.5, crackle: Math.random()<.2 ? 1 : 0 });
     }
   } else if(type === 'double'){
-    const n = isMobile ? 56 : 84;
+    const n = M ? 56 : 84;
     for(let i=0;i<n;i++){
       const ang = (i/n)*Math.PI*2;
-      addSpark(x, y, Math.cos(ang)*rand(5.6,6.1), Math.sin(ang)*rand(5.6,6.1), { g:.04, drag:.972, decay:rand(.009,.012), color:palette[0], size:rand(1.6,2.4) });
-      addSpark(x, y, Math.cos(ang)*rand(3.1,3.5), Math.sin(ang)*rand(3.1,3.5), { g:.04, drag:.972, decay:rand(.010,.013), color:palette[1], size:rand(1.4,2.0), tw:true });
+      addSpark(x, y, Math.cos(ang)*rand(5.6,6.1), Math.sin(ang)*rand(5.6,6.1), { g:.04, drag:.972, decay:rand(.009,.012), color:P(0), size:rand(1.6,2.4), len:2.8, hot:.55, ember:1 });
+      addSpark(x, y, Math.cos(ang)*rand(3.1,3.5), Math.sin(ang)*rand(3.1,3.5), { g:.04, drag:.972, decay:rand(.010,.013), color:P(1), size:rand(1.4,2.0), len:2.4, tw:true, hot:.55, ember:1 });
     }
+  } else if(type === 'ring'){
+    // 倾斜椭圆环：随机倾角 + 透视压扁，像真的一圈立体火花
+    const n = M ? 50 : 74, tilt = rand(-.62,.62), sq = rand(.40,.62), ct = Math.cos(tilt), st = Math.sin(tilt), V = rand(4.6,5.25);
+    for(let i=0;i<n;i++){
+      const t = (i/n)*Math.PI*2, ex = Math.cos(t)*V, ey = Math.sin(t)*V*sq;
+      const wk = rand(.97,1.03);
+      addSpark(x, y, (ex*ct - ey*st)*wk, (ex*st + ey*ct)*wk, { g:.042, drag:.972, decay:rand(.0085,.0115), color:P(0), size:rand(1.8,2.5), len:2.9, hot:.55, ember:1, tw:Math.random()<.25 });
+    }
+    for(let i=0;i<(M?16:24);i++){
+      const t = (i/24)*Math.PI*2, ex = Math.cos(t)*V*.45, ey = Math.sin(t)*V*.45*sq;
+      addSpark(x, y, ex*ct - ey*st, ex*st + ey*ct, { g:.04, drag:.972, decay:rand(.011,.014), color:P(1), size:rand(1.4,1.9), len:1.9, hot:.5 });
+    }
+    for(let i=0;i<(M?10:16);i++){ const ang = Math.random()*6.283, sp = Math.random()*V*.16; addSpark(x,y,Math.cos(ang)*sp,Math.sin(ang)*sp,{g:.05,drag:.97,decay:.016,color:'#fff6e2',size:1.5,len:1.2,hot:.8}); }
+  } else if(type === 'peony' || type === 'normal' || !type){
+    const n = M ? 96 : 138, base = rand(5.6, 6.9);
+    for(let i=0;i<n;i++){
+      const ang = Math.random()*Math.PI*2, sp = base*Math.pow(Math.random(), .18);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.05,.07), drag:rand(.958,.972), decay:rand(.0075,.0115), color:pick(cols), size:rand(1.7,2.7), len:2.6, hot:.6, ember:1, tw:Math.random()<.3 });
+    }
+    for(let i=0;i<(M?26:40);i++){
+      const ang = Math.random()*Math.PI*2, sp = base*rand(.36,.5);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.05,.07), drag:.968, decay:rand(.011,.015), color:P(1), size:rand(1.6,2.2), len:1.8, hot:.6 });
+    }
+  } else if(type === 'palm'){
+    const n = M ? 11 : 16;
+    for(let i=0;i<n;i++){
+      const ang = (i/n)*Math.PI*2 + rand(-.12,.12), sp = rand(4.6,7.4);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.075,.1), drag:rand(.975,.983), decay:rand(.0045,.006), color:pick(['#ffd98a','#ffc56b','#ffe9b8']), size:rand(2.6,3.6), len:6.5, tw:true, hot:.8, ember:1, crackle:1 });
+    }
+    for(let i=0;i<(M?16:26);i++){ const ang = Math.random()*6.283, sp = Math.pow(Math.random(),.5)*rand(2,4); addSpark(x,y,Math.cos(ang)*sp,Math.sin(ang)*sp,{g:.07,drag:.975,decay:.009,color:'#ffe2a6',size:rand(1.4,2),len:3.4,tw:true,hot:.5}); }
+  } else if(type === 'crackle'){
+    const n = M ? 80 : 120, base = rand(4.4,5.8);
+    for(let i=0;i<n;i++){
+      const ang = Math.random()*Math.PI*2, sp = base*Math.pow(Math.random(),.3);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.05,.07), drag:rand(.955,.97), decay:rand(.006,.011), color:pick(['#fff2cf','#ffe0a0','#ffd27a','#fff7e6']), size:rand(1.4,2.2), len:1.9, tw:true, hot:.7, crackle: Math.random()<.4?1:0 });
+    }
+    for(let i=0;i<(M?30:48);i++){ const ang=Math.random()*6.283, sp=rand(.6,2.2); addSpark(x,y,Math.cos(ang)*sp,Math.sin(ang)*sp,{g:.04,drag:.96,decay:.012,color:'#ffffff',size:1.5,len:1.2,tw:true,hot:.8}); }
+  } else if(type === 'saturn'){
+    const tilt = rand(-.35,.35), sq = rand(.24,.34), ct = Math.cos(tilt), st = Math.sin(tilt), V = rand(5.4,6.0), n = M ? 54 : 80;
+    for(let i=0;i<n;i++){
+      const t = (i/n)*Math.PI*2, ex = Math.cos(t)*V*.92, ey = Math.sin(t)*V*sq;
+      const wk = rand(.98,1.02);
+      addSpark(x, y, (ex*ct-ey*st)*wk, (ex*st+ey*ct)*wk, { g:.04, drag:.97, decay:rand(.008,.011), color:P(0), size:rand(1.7,2.4), len:3.0, hot:.6, ember:1 });
+    }
+    for(let i=0;i<(M?44:66);i++){
+      const ang = Math.random()*6.283, sp = V*.42*Math.pow(Math.random(),.25);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:.045, drag:.972, decay:rand(.008,.011), color:P(1), size:rand(1.6,2.3), len:2.4, hot:.55, ember:1, tw:Math.random()<.3 });
+    }
+  } else if(type === 'star5'){
+    const R0 = rand(4.8,5.6), n = M ? 60 : 88, rot = rand(-.35,.35) + Math.PI/2;
+    for(let i=0;i<n;i++){
+      const k10 = (i/n)*10, seg = Math.floor(k10), f = k10 - seg;
+      const rA = (seg%2===0) ? R0 : R0*.42, rB = ((seg+1)%2===0) ? R0 : R0*.42;
+      const a1 = rot + seg*(Math.PI*2/10), a2 = rot + (seg+1)*(Math.PI*2/10);
+      const vx = (Math.cos(a1)*rA*(1-f) + Math.cos(a2)*rB*f)*rand(.97,1.03);
+      const vy = (Math.sin(a1)*rA*(1-f) + Math.sin(a2)*rB*f)*rand(.97,1.03);
+      addSpark(x, y, vx, vy, { g:.045, drag:.968, decay:rand(.008,.012), color:P(0), size:rand(1.7,2.4), len:2.8, hot:.55, ember:1 });
+    }
+    for(let i=0;i<(M?16:26);i++){ const ang=Math.random()*6.283, sp=R0*.2*Math.random(); addSpark(x,y,Math.cos(ang)*sp,Math.sin(ang)*sp,{g:.05,drag:.97,decay:.012,color:P(1),size:1.6,len:1.6,hot:.5}); }
   } else {
-    const count = (type==='ring' ? 75 : (isMobile?85:125));
+    const count = M ? 85 : 125;
     for(let i=0;i<count;i++){
-      let ang, sp;
-      if(type === 'ring'){ ang = (i/count)*Math.PI*2; sp = rand(4.6,5.2); }
-      else { ang = Math.random()*Math.PI*2; sp = Math.pow(Math.random(),0.45)*rand(3.5,7.2); }
-      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.035,.065), drag:rand(.962,.978), decay:rand(.007,.014), color:pick(palette), size:rand(1.4,2.8), tw: Math.random() < 0.18 });
+      const ang = Math.random()*Math.PI*2, sp = Math.pow(Math.random(),0.45)*rand(3.5,7.2);
+      addSpark(x, y, Math.cos(ang)*sp, Math.sin(ang)*sp, { g:rand(.035,.065), drag:rand(.962,.978), decay:rand(.007,.014), color:pick(cols), size:rand(1.4,2.8), len:2.4, hot:.55, ember:1, tw: Math.random() < 0.18 });
     }
   }
 }
-
 function spawnMeteor(){
   meteors.push({ x: rand(W*0.2, W*1.15), y: rand(-40, H*0.35), vx: -rand(7,12), vy: rand(3,6), life:1, color: pick(['#fff4d6','#c4b5fd','#9be7ff','#ffc2d1']) });
 }
@@ -3931,11 +4033,15 @@ function drawFrame(now){
 
   ctx.globalCompositeOperation = 'lighter';
 
-  // 火箭（渐隐光尾）
+  // 火箭（渐隐光尾 + 尾焰火星）
   for(let i=rockets.length-1;i>=0;i--){
     const r = rockets[i];
     r.trail.push({x:r.x, y:r.y}); if(r.trail.length > 8) r.trail.shift();
     r.y += r.vy*dt60; r.vy *= Math.pow(0.996, dt60);
+    r.x += Math.sin(r.y*0.05 + r.ph)*0.32*dt60;
+    if(Math.random() < 0.5*dt60 && sparks.length < 1400){
+      addSpark(r.x + rand(-1.5,1.5), r.y + rand(5,16), rand(-.6,.6), rand(.5,1.6), { g:.03, drag:.95, decay:rand(.04,.07), color:pick(['#ffd79a','#ffe9c0','#ffbe76']), size:rand(1.0,1.6), len:1.2, tw:true, ember:1, hot:.6 });
+    }
     const tailLen = Math.min(52, Math.max(22, Math.abs(r.vy)*dt60*2.2));
     const rg = ctx.createLinearGradient(r.x, r.y, r.x, r.y + tailLen);
     rg.addColorStop(0, 'rgba(255,240,205,.85)'); rg.addColorStop(0.35, 'rgba(255,204,130,.36)'); rg.addColorStop(1, 'rgba(255,190,110,0)');
@@ -3947,24 +4053,61 @@ function drawFrame(now){
     if(r.y <= r.ty || r.vy > -2.2){ explode(r.x, r.y, r.palette, r.type); rockets.splice(i,1); }
   }
 
-  // 烟花粒子：带拖尾的火花 + 末段闪烁
-  const manySparks = sparks.length > 900;
+  // 烟花粒子：真实感分层（柔光晕 → 渐隐长尾 → 白热头芯 → 末段余烬变色 → 闪烁/噼啪）
+  const manySparks = sparks.length > 780;
+  const denseFade = sparks.length > 1100 ? Math.max(0.5, 1100 / sparks.length) : 1;
   ctx.lineCap = 'round';
   for(let i=sparks.length-1;i>=0;i--){
     const p = sparks[i];
     p.x += p.vx*dt60; p.y += p.vy*dt60; const _dp = Math.pow(p.drag, dt60); p.vx *= _dp; p.vy = p.vy*_dp + p.g*dt60; p.life -= p.decay*dt60;
-    if(p.life <= 0){ sparks.splice(i,1); continue; }
-    let a = Math.max(0, p.life*0.9);
-    if(p.tw && p.life < 0.5 && Math.random() < 0.45) a *= 0.22;
-    const sl = Math.min(2.2, (p.len || 1.4)*0.85);
-    const lw = Math.max(0.7, p.size*p.life*0.95);
-    if(!manySparks){
-      ctx.globalAlpha = a*0.22; ctx.strokeStyle = p.color; ctx.lineWidth = lw*3.2;
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx*sl, p.y - p.vy*sl); ctx.stroke();
+    // 末段噼啪：碎裂成几粒更小的星火
+    if(p.crackle && p.life < 0.5){
+      if(sparks.length < 1600 && Math.random() < 0.14*dt60){
+        p.crackle = 0;
+        for(let k=0;k<3;k++){
+          const ca = Math.random()*6.283, cv = rand(.7,2.0);
+          addSpark(p.x, p.y, p.vx*.25 + Math.cos(ca)*cv, p.vy*.25 + Math.sin(ca)*cv, { g:.05, drag:.94, decay:rand(.028,.045), color:'#fff4d8', size:rand(1.1,1.6), len:1.2, tw:true, hot:.8 });
+        }
+      }
     }
-    ctx.globalAlpha = a*0.95;
-    ctx.strokeStyle = p.color; ctx.lineWidth = lw;
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx*sl, p.y - p.vy*sl); ctx.stroke();
+    if(p.life <= 0){ sparks.splice(i,1); continue; }
+    const spd = Math.hypot(p.vx, p.vy);
+    if(spd < 0.08 && p.life < 0.5) p.life *= Math.pow(0.86, dt60);
+    let a = Math.max(0, p.life * 0.95) * denseFade;
+    if(p.tw && p.life < 0.62){ a *= 0.62 + 0.38*Math.sin(now*0.045 + p.ph); if(a < 0) a = 0; }
+    if(a <= 0.004) continue;
+    const tl = Math.min(46, Math.max(2.5, spd * (p.len || 1.5) * 0.85));
+    const ux = spd > 0.01 ? p.vx/spd : 0, uy = spd > 0.01 ? p.vy/spd : 1;
+    const tx = p.x - ux*tl, ty = p.y - uy*tl;
+    const mx = p.x - ux*tl*0.42, my = p.y - uy*tl*0.42;
+    const emberOn = p.ember && p.life < 0.34;
+    const lw = Math.max(0.7, p.size * (0.42 + 0.58*Math.min(1, p.life)));
+    const col = emberOn ? '#ff9c4a' : p.color;
+    if(!manySparks){
+      // 外圈柔光
+      ctx.globalAlpha = a*0.10; ctx.strokeStyle = col; ctx.lineWidth = lw*3.6;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(p.x, p.y); ctx.stroke();
+      // 长尾（淡）
+      ctx.globalAlpha = a*0.5; ctx.lineWidth = lw*0.92;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(p.x, p.y); ctx.stroke();
+      // 头部亮段
+      ctx.globalAlpha = Math.min(1, a*1.06);
+      ctx.strokeStyle = emberOn ? '#ffd0a0' : col; ctx.lineWidth = lw*0.7;
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(p.x, p.y); ctx.stroke();
+      // 白热芯
+      if(a > 0.35){
+        ctx.globalAlpha = Math.min(1, a*(0.55 + (p.hot || 0.5)*0.45));
+        ctx.fillStyle = emberOn ? '#ffe2c0' : '#fffbee';
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.55, lw*0.6), 0, 6.283); ctx.fill();
+      }
+    } else {
+      // 密集场景：细长拖尾 + 小头芯，颗数越多整体越"透"，避免糊成白色短棒
+      const tl2 = Math.min(tl, 24), tx2 = p.x - ux*tl2, ty2 = p.y - uy*tl2;
+      ctx.globalAlpha = a*denseFade*0.68; ctx.strokeStyle = col; ctx.lineWidth = lw*0.82;
+      ctx.beginPath(); ctx.moveTo(tx2, ty2); ctx.lineTo(p.x, p.y); ctx.stroke();
+      if(a > 0.42){ ctx.globalAlpha = Math.min(1, a*denseFade); ctx.fillStyle = emberOn ? '#ffe4c4' : '#fffdf4';
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.55, lw*0.52), 0, 6.283); ctx.fill(); }
+    }
   }
   ctx.globalAlpha = 1;
 
@@ -15251,7 +15394,7 @@ const fortuneGroup = new THREE.Group();
   function newStar(){
     return {ox:0, oy:0, dx:0, dy:0, dz:0, vx:0, vy:0, vz:0, x:0, y:0, drag:2, g:60, life:2, maxLife:2,
       col:3, sz:1.1, maxPts:9, strobe:0, crackle:0, glitter:0, ember:0, ph:0, h:null,
-      kind:0, isCarrier:0, popAt:0, satCol:3, popped:0};
+      kind:0, isCarrier:0, popAt:0, satCol:3, popped:0, altCol:-1, split:0, splitRot:0};
   }
   function emitStar(ox, oy, vx, vy, vz, col, opts){
     if (stars.length >= 5200) return null;
@@ -15269,6 +15412,7 @@ const fortuneGroup = new THREE.Group();
       if (opts.glitter) s.glitter = opts.glitter;
       if (opts.ember) s.ember = opts.ember;
       if (opts.kind) s.kind = opts.kind;
+      if (opts.altCol != null) s.altCol = opts.altCol;
     }
     s.ph = R(0, 6.283);
     s.h = [ox, oy];
@@ -15416,6 +15560,70 @@ const fortuneGroup = new THREE.Group();
       }
       addFlash(x, y, 3, scale*0.9);
       playBoom(x, scale*0.8, 4);
+    } else if (type === 'colchg') {
+      // 变色菊：前段一种颜色，落到中段整朵换成另一种颜色
+      var ccA = 3, ccB = 0;
+      if (Array.isArray(col) && col.length > 1) { ccA = col[0]; ccB = col[1]; }
+      else { ccA = (col != null && !Array.isArray(col)) ? col : 3; ccB = (ccA === 3) ? 0 : (ccA === 0 ? 2 : 3); }
+      var V5 = R(200, 232) * scale;
+      sphereBurst(x, y, Math.round(230*scale), V5*0.9, V5*1.05, ccA, {drag:1.95, g:34, life:R(2.3, 2.8), maxPts:9, sz:1.04*sc, altCol: ccB, glitter:0.35});
+      sphereBurst(x, y, Math.round(40*scale), V5*0.42, V5*0.55, ccB, {drag:2.2, g:28, life:R(1.7, 2.1), maxPts:5, sz:1.02*sc});
+      addFlash(x, y, ccA, scale*1.05);
+      shakeAmp = Math.min(3.6, shakeAmp + 1.0*scale);
+      playBoom(x, scale, 4);
+    } else if (type === 'saturn') {
+      // 土星：一圈倾斜细环 + 柔和球核
+      var stx = R(-0.42, 0.42), stz = R(-0.36, 0.36);
+      var scx = Math.cos(stx), ssx = Math.sin(stx), scz = Math.cos(stz), ssz = Math.sin(stz);
+      var nSt = Math.round(110*scale), VSt = R(212, 232)*scale;
+      var stCols = Array.isArray(col) ? col : [c0, (c0===3?2:3)];
+      for (i=0;i<nSt;i++){
+        var ast = (i/nSt)*6.2831853 + R(-0.012,0.012);
+        var rxS = Math.cos(ast)*VSt, ryS = Math.sin(ast)*VSt*0.30;
+        var y1S = ryS*scx, z1S = ryS*ssx, x2S = rxS*scz - y1S*ssz, y2S = rxS*ssz + y1S*scz;
+        var vsS = sc * R(0.985, 1.015);
+        emitStar(x, y, x2S*vsS, y2S*vsS, z1S*vsS, stCols[i % stCols.length], {drag:2.0, g:26, life:R(2.1, 2.6), maxPts:7, sz:1.05*sc});
+      }
+      sphereBurst(x, y, Math.round(120*scale), VSt*0.36, VSt*0.5, (c0===3?0:c0), {drag:2.1, g:30, life:R(1.9, 2.4), maxPts:6, sz:1.03*sc, glitter:0.4});
+      addFlash(x, y, c0, scale*1.02);
+      shakeAmp = Math.min(3.4, shakeAmp + 0.95*scale);
+      playBoom(x, scale*0.95, 3);
+    } else if (type === 'star5') {
+      // 五角星：按五角星轮廓发射星光
+      var R5 = R(212, 238)*scale, n5 = Math.round(180*scale);
+      var rot5 = R(-0.5, 0.5) + Math.PI/2;
+      var col5 = (col != null) ? colFrom(col) : 3;
+      for (i=0;i<n5;i++){
+        var k10 = (i/n5)*10, seg5 = Math.floor(k10), f5 = k10 - seg5;
+        var rA = (seg5%2===0) ? 1 : 0.42, rB = (((seg5+1)%2)===0) ? 1 : 0.42;
+        var a1_5 = rot5 + seg5*(6.2831853/10), a2_5 = rot5 + (seg5+1)*(6.2831853/10);
+        var vx5 = (Math.cos(a1_5)*rA*(1-f5) + Math.cos(a2_5)*rB*f5) * R5 * R(0.97, 1.03);
+        var vy5 = (Math.sin(a1_5)*rA*(1-f5) + Math.sin(a2_5)*rB*f5) * R5 * R(0.97, 1.03);
+        emitStar(x, y, vx5, vy5, R(-.12, .12)*R5*0.3, col5, {drag:2.0, g:30, life:R(2.1, 2.6), maxPts:6, sz:1.12*sc, ember:1});
+      }
+      sphereBurst(x, y, Math.round(40*scale), R5*0.2, R5*0.3, (col5===3?0:3), {drag:2.2, g:26, life:R(1.6, 2.0), maxPts:4, sz:1.02*sc});
+      addFlash(x, y, col5, scale);
+      shakeAmp = Math.min(3.2, shakeAmp + 0.9*scale);
+      playBoom(x, scale*0.9, 3);
+    } else if (type === 'crossette') {
+      // 十字裂变：母星飞到半途各自裂成 4 颗小彗星
+      var nC = Math.round(8*Math.min(1.2, scale));
+      var ccList = Array.isArray(col) ? col : [0, 3, 2, 1, 5, 6, 4];
+      for (i=0;i<nC;i++){
+        d = sphereDir(); v = R(118, 152)*scale*sc;
+        var csx = newStar();
+        csx.ox = x; csx.oy = y; csx.x = x; csx.y = y;
+        csx.vx = d[0]*v; csx.vy = d[1]*v; csx.vz = d[2]*v;
+        csx.drag = 2.2; csx.g = 40; csx.life = 1.5; csx.maxLife = 1.5;
+        csx.col = 3; csx.sz = 1.5*sc; csx.maxPts = 7; csx.isCarrier = 1; csx.kind = 3;
+        csx.popAt = simT + R(0.40, 0.62);
+        csx.satCol = ccList[i % ccList.length];
+        csx.split = 4; csx.splitRot = R(0, 6.28);
+        csx.ph = R(0, 6.28); csx.h = [x, y];
+        stars.push(csx);
+      }
+      addFlash(x, y, 3, scale*0.85);
+      playBoom(x, scale*0.8, 3);
     } else {
       sphereBurst(x, y, Math.round(215*scale), 175*scale, 208*scale, col, {drag:2.3, g:60, life:R(1.8, 2.3), maxPts:8, sz:1.2*sc, ember:1});
       addFlash(x, y, c0, scale);
@@ -15586,6 +15794,7 @@ const fortuneGroup = new THREE.Group();
     T(1.35, function(){ launch(W*0.2, H*0.42, 'chrys', 4, 0.9); launch(W*0.8, H*0.4, 'peony', 2, 0.92); });
     T(2.3, function(){ fanSalvo(4, true, [3,0,3,2], ['chrys','peony'], 0.2, 0.88); });
     T(3.2, function(){ launch(W*0.5, H*0.23, 'palm', 6, 1.05); });
+    T(3.7, function(){ spawnShell(W*0.5, H*0.3, 'star5', 3, 0.92); });
     T(4.1, function(){ launch(W*0.26, H*0.22, 'ring', [2,3], 1.0); launch(W*0.74, H*0.22, 'ring', [0,3], 1.0); });
     T(5.2, function(){ fountain(W*0.22, 2.1, 3); fountain(W*0.5, 2.1, 4); fountain(W*0.78, 2.1, 3); launch(W*0.5, H*0.3, 'willow', 3, 1.0); });
     T(5.9, function(){ launch(W*0.32, H*0.2, 'brocade', [5,3,1], 0.95); launch(W*0.68, H*0.2, 'chrys', 3, 0.95); });
@@ -15594,6 +15803,7 @@ const fortuneGroup = new THREE.Group();
     T(6.8, function(){ showCaption(1, 4200); spawnShell(W*0.32, H*0.25, 'brocade', [3,0,2], 1.18); spawnShell(W*0.7, H*0.22, 'kamuro', 7, 1.1); });
     T(7.7, function(){ fanSalvo(5, false, [2,3,0,3,2], ['peony','chrys'], 0.17, 0.92); });
     T(8.8, function(){ spawnShell(W*0.5, H*0.25, 'multi', [0,3,2,1,5], 1.15); spawnShell(W*0.2, H*0.34, 'strobe', 7, 0.85); spawnShell(W*0.8, H*0.34, 'strobe', 2, 0.85); });
+    T(9.35, function(){ spawnShell(W*0.34, H*0.2, 'colchg', [3, 0], 0.95); spawnShell(W*0.68, H*0.2, 'crossette', [0, 3, 2], 0.95); });
     T(10.1, function(){ spawnShell(W*0.24, H*0.27, 'palm', 6, 1.12); spawnShell(W*0.76, H*0.27, 'palm', 3, 1.12); spawnShell(W*0.5, H*0.19, 'chrys', [1], 1.05); });
     T(11.4, function(){ spawnShell(W*0.3, H*0.22, 'brocade', [5,3,1], 1.1); spawnShell(W*0.7, H*0.22, 'multi', [0,3,4,2], 1.08); });
     T(12.4, function(){ fountain(W*0.15, 1.8, 2); fountain(W*0.85, 1.8, 0); launch(W*0.5, H*0.42, 'kamuro', 7, 1.05); });
@@ -15674,7 +15884,7 @@ const fortuneGroup = new THREE.Group();
       [[2,3], [1,0], [5,3], [2,0]],
       [[3,4,0], [7,1], [0,2], [3,6]]
     ];
-    var hTypes = ['chrys', 'brocade', 'peony', 'kamuro', 'willow', 'ring', 'strobe', 'multi'];
+    var hTypes = ['chrys', 'brocade', 'peony', 'kamuro', 'willow', 'ring', 'strobe', 'multi', 'colchg', 'saturn', 'star5', 'crossette'];
     var wv;
     for (wv=0; wv<13; wv++) {
       (function(wv){
@@ -15770,11 +15980,19 @@ const fortuneGroup = new THREE.Group();
       var st = stars[i];
       st.life -= dt;
       if (st.isCarrier && simT >= st.popAt) {
-        // 二次绽放成小菊
-        var miniN = 30;
-        for (var mi=0; mi<miniN; mi++) {
-          var dd = sphereDir(), vv = R(52, 86)*sc;
-          emitStar(st.x, st.y, dd[0]*vv, dd[1]*vv, dd[2]*vv, st.satCol, {drag:2.6, g:58, life:R(0.85, 1.2), maxPts:6, sz:1.02*sc, crackle:0});
+        if (st.split === 4) {
+          // 十字裂变（crossette）：一颗母星炸成 4 颗朝四个方向飞的小彗星
+          for (var sk=0; sk<4; sk++) {
+            var sa = st.splitRot + sk*(6.2831853/4), sv = R(82, 112)*sc;
+            emitStar(st.x, st.y, Math.cos(sa)*sv, Math.sin(sa)*sv, st.vz*0.2, st.satCol, {drag:2.45, g:42, life:R(0.85, 1.15), maxPts:8, sz:1.18*sc, crackle:1});
+          }
+        } else {
+          // 二次绽放成小菊
+          var miniN = 30;
+          for (var mi=0; mi<miniN; mi++) {
+            var dd = sphereDir(), vv = R(52, 86)*sc;
+            emitStar(st.x, st.y, dd[0]*vv, dd[1]*vv, dd[2]*vv, st.satCol, {drag:2.6, g:58, life:R(0.85, 1.2), maxPts:6, sz:1.02*sc, crackle:0});
+          }
         }
         if (flashes.length < 30) flashes.push({x:st.x, y:st.y, col:st.satCol, r:34*sc, life:0.8});
         playCrackleOnly(st.x);
@@ -15802,6 +16020,7 @@ const fortuneGroup = new THREE.Group();
       // 尾段暖金转换（菊花/垂柳类尾端变金）
       var lifeFrac = st.life / st.maxLife;
       if (st.ember && lifeFrac < 0.36) st.ember = 2; // 2 表示尾金态
+      if (st.altCol >= 0 && lifeFrac < 0.52) { st.col = st.altCol; st.altCol = -1; } // 变色菊：中段整朵换色
 
       // 尾端噼啪微爆闪星
       if (st.crackle && !st.popped && lifeFrac < 0.26 && dustCount < 850) {
