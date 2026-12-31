@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#080c22">
 <title>第一次陪你跨年 · 2027</title>
+<meta name="description" content="2026 → 2027，第一次陪你跨年。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080c22'/%3E%3Cpath d='M32 9l6.6 14.7L54 25.4 41.6 36.1 45 52 32 43.7 19 52l3.4-15.9L10 25.4l15.4-1.7z' fill='%23ffd79a'/%3E%3C/svg%3E">
 <script>document.documentElement.className+=" js";</script>
 <script type="importmap">{"imports": {"three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
@@ -7527,6 +7529,275 @@ document.addEventListener('keydown', e=>{
   window.goScene = newGoScene;
 })();
  } catch(__bootErr) { try { console.error('[模块跳过]', 'id=v38ScrollPolish', __bootErr); } catch(_e){} }
+})();
+</script>
+
+<style id="v40PagerStyles">
+/* ===== V40 滑页打磨：一滑一幕 + 圆点热区 ===== */
+html.v40-pager #deck{ touch-action:none; overscroll-behavior:none; }
+.dots button{ position:relative; }
+.dots button::before{ content:""; position:absolute; left:50%; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; }
+</style>
+<script id="v40ScenePager">
+/* ---- [id=v40ScenePager] ---- */
+;(function(){
+ try {
+ (function(){
+  var deck = document.getElementById('deck');
+  if (!deck) return;
+  var secs = [].slice.call(deck.querySelectorAll('.scene'));
+  if (secs.length < 2) return;
+
+  var reduce = false;
+  try { reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e){}
+
+  function vh(){ return deck.clientHeight || window.innerHeight || 844; }
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function maxTop(){ return Math.max(0, deck.scrollHeight - deck.clientHeight); }
+
+  // 翻页停靠点：每幕顶部；若某幕比视口高很多（小屏），再补一个底部停靠点，保证内容能看到
+  function buildStops(){
+    var H = vh(), stops = [], i;
+    for (i = 0; i < secs.length; i++){
+      var s = secs[i], top = Math.round(s.offsetTop);
+      if (!stops.length || top - stops[stops.length - 1] > 4) stops.push(top);
+      var bottom = Math.round(s.offsetTop + s.offsetHeight - H);
+      if (bottom - top > Math.max(64, Math.round(H * 0.16))) stops.push(bottom);
+    }
+    var m = Math.round(maxTop());
+    if (!stops.length || m - stops[stops.length - 1] > 24) stops.push(m);
+    stops.sort(function(a, b){ return a - b; });
+    var out = [];
+    for (i = 0; i < stops.length; i++){
+      if (!out.length || stops[i] - out[out.length - 1] > 4) out.push(stops[i]);
+    }
+    return out;
+  }
+
+  function stopIndexAt(stops, top){
+    var best = 0, bd = Infinity;
+    for (var i = 0; i < stops.length; i++){
+      var d = Math.abs(stops[i] - top);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  function sceneNoForTop(top){
+    for (var i = 0; i < secs.length; i++){
+      if (Math.abs(secs[i].offsetTop - top) <= 4) return i + 1;
+    }
+    return 0;
+  }
+
+  function haptic(ms){
+    try { if (navigator.vibrate) navigator.vibrate(ms || 6); } catch(e){}
+  }
+
+  // ---------- 平滑滚动（整幕跳转复用原 goScene；补位停靠点用本模块动画） ----------
+  var baseGoScene = (typeof window.goScene === 'function') ? window.goScene : null;
+  var animId = 0, animating = false;
+
+  function stopAnim(){
+    if (animId) { try { cancelAnimationFrame(animId); } catch(e){} }
+    animId = 0; animating = false;
+  }
+
+  function smoothTo(top, done){
+    top = Math.round(clamp(top, 0, maxTop()));
+    var sceneNo = sceneNoForTop(top);
+    if (sceneNo && baseGoScene && !reduce){
+      try { baseGoScene(sceneNo); if (done) setTimeout(done, 360); return; } catch(e){}
+    }
+    stopAnim();
+    try { if (window.__v38StopScroll) window.__v38StopScroll(); } catch(e){}
+    var from = deck.scrollTop, dist = top - from;
+    if (reduce || Math.abs(dist) < 2){ deck.scrollTop = top; if (done) done(); return; }
+    var dur = clamp(260 + Math.abs(dist) / vh() * 200, 300, 560);
+    var t0 = performance.now();
+    animating = true;
+    function step(now){
+      if (!animating) return;
+      var p = Math.min(1, (now - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      deck.scrollTop = from + dist * e;
+      if (p < 1) animId = requestAnimationFrame(step);
+      else { animating = false; animId = 0; deck.scrollTop = top; if (done) done(); }
+    }
+    animId = requestAnimationFrame(step);
+  }
+
+  if (baseGoScene){
+    window.goScene = function(n){ stopAnim(); return baseGoScene(n); };
+    try { goScene = window.goScene; } catch(e){}
+  }
+
+  function blocked(){
+    var b = document.body;
+    if (!b) return false;
+    var cl = b.classList;
+    return cl.contains('v26cd-on') || cl.contains('fw-pro-on');
+  }
+
+  // ---------- 触摸：跟手拖动 + 一滑一幕 + 边界回弹 ----------
+  var tState = null, suppressClickUntil = 0;
+
+  function onTouchStart(e){
+    if (!e.touches || e.touches.length !== 1){ tState = null; return; }
+    if (blocked()){ tState = null; return; }
+    stopAnim();
+    var t = e.touches[0];
+    var stops = buildStops();
+    var top = deck.scrollTop;
+    tState = {
+      sx: t.clientX, sy: t.clientY,
+      startTop: top, startIdx: stopIndexAt(stops, top),
+      axis: null,
+      stamps: [{ y: t.clientY, t: performance.now() }]
+    };
+  }
+
+  function onTouchMove(e){
+    if (!tState) return;
+    if (!e.touches || e.touches.length !== 1){ tState = null; return; }
+    var t = e.touches[0];
+    var dx = t.clientX - tState.sx, dy = t.clientY - tState.sy;
+    if (!tState.axis){
+      if (Math.abs(dx) + Math.abs(dy) < 7) return;
+      tState.axis = (Math.abs(dy) >= Math.abs(dx) * 1.02) ? 'y' : 'x';
+      if (tState.axis === 'y'){
+        try { if (window.__v38StopScroll) window.__v38StopScroll(); } catch(err){}
+      }
+    }
+    if (tState.axis !== 'y') return;
+    if (e.cancelable) e.preventDefault();
+    var m = maxTop();
+    var want = tState.startTop - dy;
+    if (want < 0) want = want * 0.3;
+    else if (want > m) want = m + (want - m) * 0.3;
+    deck.scrollTop = want;
+    tState.stamps.push({ y: t.clientY, t: performance.now() });
+    if (tState.stamps.length > 10) tState.stamps.shift();
+  }
+
+  function finishTouch(e){
+    var st = tState;
+    tState = null;
+    if (!st || st.axis !== 'y') return;
+    suppressClickUntil = performance.now() + 400;
+    var stops = buildStops();
+    var idx = stopIndexAt(stops, st.startTop);
+    var delta = deck.scrollTop - st.startTop;
+    var H = vh();
+    var v = 0, ss = st.stamps;
+    if (ss.length >= 2){
+      var last = ss[ss.length - 1];
+      for (var i = ss.length - 2; i >= 0; i--){
+        var dt = last.t - ss[i].t;
+        if (dt >= 70 || i === 0){
+          v = (last.y - ss[i].y) / Math.max(1, dt);
+          break;
+        }
+      }
+    }
+    var far = Math.abs(delta) > Math.min(H * 0.18, 130);
+    var fast = Math.abs(v) > 0.45 && Math.abs(delta) > 16;
+    var target = idx;
+    if ((far || fast) && Math.abs(delta) > 6){
+      target = clamp(idx + (delta > 0 ? 1 : -1), 0, stops.length - 1);
+    }
+    var toTop = stops[target];
+    if (Math.abs(toTop - deck.scrollTop) > 1 || Math.abs(toTop - st.startTop) > 1){
+      if (target !== idx) haptic(7);
+      smoothTo(toTop);
+    }
+  }
+
+  // 拖动结束后的那次 click 不应误触按钮
+  deck.addEventListener('click', function(e){
+    if (performance.now() < suppressClickUntil && e.cancelable){
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  // ---------- 滚轮 / 触控板：一次轻滑只翻一幕 ----------
+  var wheelLock = false, wheelTimer = 0;
+  function wheelIdle(){
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(function(){ wheelLock = false; }, 210);
+  }
+  function stepBy(dir){
+    var stops = buildStops();
+    var cur = deck.scrollTop, target = -1, i;
+    if (dir > 0){
+      for (i = 0; i < stops.length; i++) if (stops[i] > cur + 6){ target = i; break; }
+    } else {
+      for (i = stops.length - 1; i >= 0; i--) if (stops[i] < cur - 6){ target = i; break; }
+    }
+    if (target < 0) return false;
+    haptic(6);
+    smoothTo(stops[target]);
+    return true;
+  }
+  window.addEventListener('wheel', function(e){
+    if (!e.target || !deck.contains(e.target)) return;
+    if (blocked()) return;
+    if (Math.abs(e.deltaY) < 1) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    if (wheelLock){ wheelIdle(); return; }
+    wheelLock = true;
+    wheelIdle();
+    stepBy(e.deltaY > 0 ? 1 : -1);
+  }, {capture:true, passive:false});
+
+  // ---------- 键盘：PageDown / PageUp / Home / End / 空格（方向键由主脚本处理） ----------
+  function isTypingOrControl(e){
+    var t = e.target, tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a' || (t && t.isContentEditable);
+  }
+  document.addEventListener('keydown', function(e){
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (isTypingOrControl(e) || blocked()) return;
+    var k = e.key, dir = 0;
+    if (k === 'PageDown' || k === ' ' || k === 'Spacebar') dir = 1;
+    else if (k === 'PageUp') dir = -1;
+    else if (k === 'Home'){ e.preventDefault(); window.goScene(1); return; }
+    else if (k === 'End'){ e.preventDefault(); window.goScene(secs.length); return; }
+    else return;
+    e.preventDefault();
+    var cur = (typeof currentScene === 'number' && currentScene) ? currentScene : 1;
+    window.goScene(clamp(cur + dir, 1, secs.length));
+  });
+
+  // ---------- 右侧圆点补无障碍文案（不新增界面元素） ----------
+  var SCENE_NAMES = ['2026 的最后一晚', '写给你的信', '几个我记得的小事', '给你放一朵烟花', '摇一签，讨个彩头', '第一次一起跨年', '新年第一天，写给你'];
+  try {
+    var dotsWrap = document.getElementById('dots');
+    if (dotsWrap){
+      var dbtns = dotsWrap.querySelectorAll('button');
+      for (var di = 0; di < dbtns.length && di < SCENE_NAMES.length; di++){
+        dbtns[di].setAttribute('aria-label', '第 ' + (di + 1) + ' 幕 · ' + SCENE_NAMES[di]);
+        dbtns[di].title = SCENE_NAMES[di];
+      }
+    }
+  } catch(e){}
+
+  document.documentElement.classList.add('v40-pager');
+  deck.addEventListener('touchstart', onTouchStart, {capture:true, passive:true});
+  deck.addEventListener('touchmove', onTouchMove, {capture:true, passive:false});
+  deck.addEventListener('touchend', finishTouch, {capture:true, passive:true});
+  deck.addEventListener('touchcancel', finishTouch, {capture:true, passive:true});
+
+  window.__v40Pager = {
+    rebuild: buildStops,
+    stops: buildStops,
+    stopIndexAt: stopIndexAt,
+    goStop: function(i){ var s = buildStops(); smoothTo(s[clamp(i, 0, s.length - 1)]); }
+  };
+ })();
+ } catch(__bootErr) { try { console.error('[模块跳过]', 'id=v40ScenePager', __bootErr); } catch(_e){} }
 })();
 </script>
 
