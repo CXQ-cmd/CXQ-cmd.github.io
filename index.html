@@ -2343,6 +2343,10 @@ h2.sec-title{background-image:linear-gradient(100deg,#fff4e0 0%,#ffd79a 24%,#fff
   h2.sec-title,.hero-year .main,.hero-year .ring::after,.dots button.active{animation:none !important}
 }
 </style>
+<style id="v42FwOut">
+#fwProRoot.fwp-out{display:block !important;pointer-events:none;animation:fwProOut .95s ease forwards !important}
+@keyframes fwProOut{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.03)}}
+</style>
 </head>
 <body>
 <img decoding="async" id="daliSatImg" crossorigin="anonymous" data-defer-src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UogKbOPLioEYRoxCiRbcI9M1nJh" alt="大理卫星实景底图" style="position:fixed;left:-20px;top:-20px;width:4px;height:4px;opacity:0;pointer-events:none;z-index:-1">
@@ -4791,24 +4795,30 @@ function fillAndShowCard(f, wasAgain){
     setTimeout(()=>{ if(currentScene === 5) goScene(5); }, 80);
   }
   void card.offsetWidth; card.classList.add('pop');
-  // 卡片四角洒金
-  const cr = card.getBoundingClientRect();
-  window.H5TubeFx.sparks(cr.left + cr.width/2, cr.top + 24, 40);
-  for(let i=0;i<4;i++) setTimeout(()=>launchRocket(rand(W*.2,W*.8), rand(H*.12,H*.3)), 150 + i*140);
-
-  refreshHint();
-  if(f.level === '隐藏签'){
-    setTimeout(()=>toast('手气绝了！彩蛋签真能找我兑现 ✦'), 420);
-    for(let i=0;i<8;i++) setTimeout(()=>{ explode(rand(W*.12,W*.88), rand(H*.12,H*.42), ['#ffd79a','#ff8fab','#ffe9b0'], i%2?'heart':'double'); }, 260 + i*150);
-    spawnConfetti();
-  }
+  // 先解除抽签锁定：后面洒金/烟花只是锦上添花，任何一环出错都不能卡在“正在摇签…”
   drawing = false;
   $('#drawBtn').disabled = false;
   $('#drawBtn').textContent = '摇一支新年签';
+  $('#fortuneActions').classList.remove('busy');
+  try {
+    const cr = card.getBoundingClientRect();
+    window.H5TubeFx.sparks(cr.left + cr.width/2, cr.top + 24, 40);
+    for(let i=0;i<4;i++) setTimeout(()=>launchRocket(rand(W*.2,W*.8), rand(H*.12,H*.3)), 150 + i*140);
+    refreshHint();
+    if(f.level === '隐藏签'){
+      setTimeout(()=>toast('手气绝了！彩蛋签真能找我兑现 ✦'), 420);
+      for(let i=0;i<8;i++) setTimeout(()=>{ explode(rand(W*.12,W*.88), rand(H*.12,H*.42), ['#ffd79a','#ff8fab','#ffe9b0'], i%2?'heart':'double'); }, 260 + i*150);
+      spawnConfetti();
+    }
+  } catch(err){}
 }
 
+let _drawSeq = 0, _drawDog = 0, _tubeStuck = false;
 function drawFortune(){
-  if(drawing || (window.H5Tube && window.H5Tube.isBusy())) return;
+  const tubeBusy = !!(window.H5Tube && typeof window.H5Tube.isBusy === 'function' && window.H5Tube.isBusy());
+  // 上一次 3D 签筒卡死过的话，这次不再被它的 isBusy 挡住，直接重新 draw 重置它的状态
+  if(drawing || (tubeBusy && !_tubeStuck)) return;
+  const wasStuck = _tubeStuck && tubeBusy;
   drawing = true;
   initAudio(); if(!musicOn) toggleMusic(true);
   playBambooClack(0.85);
@@ -4823,25 +4833,60 @@ function drawFortune(){
   $('#rubFill').style.width = '100%';
   $('#rubLabel').textContent = '正在认真帮你摇签…';
 
+  // 本次抽签的唯一令牌：无论 3D 签筒动画回不回调，都保证只出一次签
+  const mySeq = ++_drawSeq;
+  let revealed = false;
+  const reveal = (stuck)=>{
+    if(revealed || mySeq !== _drawSeq) return;
+    revealed = true;
+    clearInterval(_drawDog); _drawDog = 0;
+    _tubeStuck = (stuck === true);
+    try {
+      fillAndShowCard(f, again);
+    } catch(err){
+      drawing = false;
+      $('#drawBtn').disabled = false; $('#drawBtn').textContent = '摇一支新年签';
+      $('#fortuneActions').classList.remove('busy');
+    }
+  };
+  // 看门狗：签筒引擎没接管 / 动画被系统打断 / 被替换成新实例时，兜底把签送出来，绝不卡住
+  clearInterval(_drawDog);
+  const t0 = performance.now();
+  const hardCap = wasStuck ? 2000 : 4200;
+  _drawDog = setInterval(()=>{
+    if(revealed || mySeq !== _drawSeq){ clearInterval(_drawDog); _drawDog = 0; return; }
+    const el = performance.now() - t0;
+    const busy = !!(window.H5Tube && typeof window.H5Tube.isBusy === 'function' && window.H5Tube.isBusy());
+    if(el > 700 && !busy){
+      clearInterval(_drawDog); _drawDog = 0; reveal(false);
+    } else if(el > hardCap){
+      clearInterval(_drawDog); _drawDog = 0; reveal(true);
+    }
+  }, 120);
+
   if(window.H5Tube){
     const opts = {
       again,
       cardX: 0, cardY: 0,
-      onReveal(){ fillAndShowCard(f, again); }
+      onReveal(){ reveal(false); }
     };
     if(again){
-      const cr = card.getBoundingClientRect();
-      opts.cardX = cr.left + cr.width/2;
-      opts.cardY = cr.top + cr.height/2;
+      try {
+        const cr = card.getBoundingClientRect();
+        opts.cardX = cr.left + cr.width/2;
+        opts.cardY = cr.top + cr.height/2;
+      } catch(err){ opts.cardX = W/2; opts.cardY = H*0.42; }
       card.classList.add('swap');
       const kb = $('#keepBtn'); kb.classList.remove('kept'); kb.textContent = '收下这支签';
     } else {
       opts.cardX = W/2; opts.cardY = H*0.42;
     }
-    window.H5Tube.draw(opts);
+    _tubeStuck = false;
+    try { window.H5Tube.draw(opts); }
+    catch(err){ reveal(false); }
   } else {
     // 无 WebGL 兜底
-    setTimeout(()=>fillAndShowCard(f, again), 1200);
+    setTimeout(()=>reveal(false), 1200);
   }
 }
 $('#drawBtn').addEventListener('click', drawFortune);
@@ -15111,6 +15156,7 @@ const fortuneGroup = new THREE.Group();
   var stars = [], wordStars = [], layers = [], rockets = [], smokes = [], flashes = [], fountains = [], sched = [];
   var actIdx = -1, capTimer = 0, tipTimer = 0, textCache = {}, progStart = 0, shakeX = 0, shakeY = 0;
   var PROG_DUR = 54.0, shakeAmp = 0, ntCount = 0, dustCount = 0;
+  var endingAt = 0, showExiting = false, exitTimer = 0, END_TAIL = 4.6;
   var userClosed = false, autoArmed = false, autoFired = false, voiceStarted = false, voiceEndAt = 0, armedAt = 0;
   var fxCtx = null, fxMaster = null, noiseBuf = null, fxOn = true, lastBoomMs = 0, lastLaunchSndMs = 0;
 
@@ -15781,6 +15827,9 @@ const fortuneGroup = new THREE.Group();
   function scheduleProgram(){
     sched = [];
     progStart = simT;
+    endingAt = 0; showExiting = false;
+    if (exitTimer) { clearTimeout(exitTimer); exitTimer = 0; }
+    try { root.classList.remove('fwp-out'); root.style.opacity = ''; } catch(e){}
     var T = function(sec, fn){ sched.push({t:progStart + sec, fn:fn}); };
 
     // 第壹幕：星火初燃 (0 - 6.8s)
@@ -15926,7 +15975,12 @@ const fortuneGroup = new THREE.Group();
   /* ================= 物理与仿真步进 ================= */
   function updateSim(dt){
     simT += dt;
-    if (simT >= progStart + PROG_DUR) scheduleProgram();
+    if (endingAt > 0) {
+      // 谢幕尾段：让最后一批烟花自己散完，然后自动退出全屏秀回到页面
+      if (simT >= endingAt) { endingAt = 0; autoExitShow(); }
+    } else if (simT >= progStart + PROG_DUR) {
+      endingAt = simT + END_TAIL;
+    }
 
     // 排程
     for (var si = sched.length - 1; si >= 0; si--) {
@@ -16367,8 +16421,25 @@ const fortuneGroup = new THREE.Group();
     rafId = requestAnimationFrame(loop);
   }
 
+  // 烟花秀放完 → 先淡出画面，再真正收场（期间点“加场”可取消）
+  function autoExitShow(){
+    if (!open || showExiting) return;
+    showExiting = true;
+    endingAt = 0;
+    root.classList.add('fwp-out');
+    exitTimer = setTimeout(function(){
+      exitTimer = 0;
+      showExiting = false;
+      if (!open) return;
+      closeShow();
+    }, 950);
+  }
+
   function closeShow(){
     if (!open) return;
+    endingAt = 0; showExiting = false;
+    if (exitTimer) { clearTimeout(exitTimer); exitTimer = 0; }
+    root.classList.remove('fwp-out');
     open = false;
     window.__fwProActive = false;
     cancelAnimationFrame(rafId);
@@ -16396,6 +16467,7 @@ const fortuneGroup = new THREE.Group();
   });
   document.getElementById('fwEncoreBtn').addEventListener('click', function(e){
     e.stopPropagation();
+    if (showExiting || endingAt > 0 || root.classList.contains('fwp-out')) { scheduleProgram(); return; }
     var t0 = simT;
     [0, 0.55, 1.15, 1.8].forEach(function(off, idx){
       sched.push({t: t0 + off, fn: function(){ bigGrandWave(); }});
